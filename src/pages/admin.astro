@@ -444,6 +444,10 @@
         line-height: 1.45;
       }
       .lista-asisten li::marker { color: var(--neon); }
+      /* Un nombre, un renglón: partido en tres no se leía. El espacio sale
+         del link, que no hace falta leer entero (están los botones). */
+      .lista-asisten li { white-space: nowrap; }
+      .celda-link.link-corto { max-width: 140px; }
       .celda-link {
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 0.78rem;
@@ -655,6 +659,8 @@
         .acciones { flex-wrap: wrap; justify-content: flex-start; margin-top: 0.7rem; }
         .tabla td.col-acciones { width: auto; white-space: normal; }
         .celda-link { max-width: 100%; white-space: normal; word-break: break-all; }
+        .celda-link.link-corto { max-width: 100%; }
+        .lista-asisten li { white-space: normal; }
       }
 
       /* ── Alerta de "listo", la que se cierra sola ──
@@ -1434,7 +1440,7 @@
                     <th style="width: 90px" id="th-pases">Pases</th>
                     <th style="width: 150px" id="th-confirmacion">Confirmación</th>
                     <th style="width: 70px" id="th-mesa" class="oculto">Mesa</th>
-                    <th style="width: 170px" id="th-asistentes" class="oculto">Asisten</th>
+                    <th id="th-asistentes" class="oculto">Asisten</th>
                     <th>Link</th>
                     <th class="col-acciones" style="text-align: right">Acciones</th>
                   </tr>
@@ -3557,7 +3563,8 @@
 
           const tdLink = document.createElement("td");
           tdLink.dataset.rotulo = "Link";
-          tdLink.className = "celda-link";
+          tdLink.className =
+            tiene("confirmacion") && tiene("asistentes") ? "celda-link link-corto" : "celda-link";
           tdLink.textContent = link;
           celdas.push(tdLink);
 
