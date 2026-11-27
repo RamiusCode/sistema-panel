@@ -437,6 +437,13 @@
       .tabla tbody tr:hover { background: var(--panel-alto); }
 
       .celda-nombre { font-weight: 500; }
+      .lista-asisten {
+        margin: 0;
+        padding-left: 1rem;
+        font-size: .85rem;
+        line-height: 1.45;
+      }
+      .lista-asisten li::marker { color: var(--neon); }
       .celda-link {
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 0.78rem;
@@ -1427,6 +1434,7 @@
                     <th style="width: 90px" id="th-pases">Pases</th>
                     <th style="width: 150px" id="th-confirmacion">Confirmación</th>
                     <th style="width: 70px" id="th-mesa" class="oculto">Mesa</th>
+                    <th style="width: 170px" id="th-asistentes" class="oculto">Asisten</th>
                     <th>Link</th>
                     <th class="col-acciones" style="text-align: right">Acciones</th>
                   </tr>
@@ -1631,6 +1639,26 @@
                     </svg>
                   </span>
                   <span class="fn-texto"><strong>Nombres de acompañantes</strong></span>
+                  <span class="fn-tilde">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  </span>
+                </label>
+
+                <!-- Como "acompañantes", pero sin dar por hecho que va el
+                     titular: el invitado escribe a TODOS los que van. Las dos
+                     se excluyen; las bodas viejas no tienen esta clave y siguen
+                     igual. -->
+                <label class="fn-card">
+                  <input type="checkbox" id="fn-asistentes" />
+                  <span class="fn-icono">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M8 6h13M8 12h13M8 18h13" />
+                      <path d="M3 6h.01M3 12h.01M3 18h.01" stroke-width="3" />
+                    </svg>
+                  </span>
+                  <span class="fn-texto"><strong>Quiénes asisten</strong></span>
                   <span class="fn-tilde">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                       <path d="M20 6 9 17l-5-5" />
@@ -1940,6 +1968,13 @@
                 placeholder="Ana López, Luis López" autocomplete="off" />
               <p class="ayuda">Separados por coma. Los carga el invitado al confirmar,
                 pero se pueden corregir acá.</p>
+            </div>
+            <div id="caja-ed-lista" class="oculto">
+              <label class="etiqueta" for="ed-lista">Quiénes asisten</label>
+              <textarea id="ed-lista" class="campo" rows="3"
+                placeholder="Un nombre por renglón" autocomplete="off"></textarea>
+              <p class="ayuda">Un nombre por renglón, incluido el titular si va. Los carga
+                el invitado al confirmar, pero se pueden corregir acá.</p>
             </div>
             <div id="caja-ed-asistentes">
               <label class="etiqueta" for="ed-asistentes">Cuántos asisten</label>
@@ -2452,6 +2487,7 @@
         cantidad: "Cuántos vienen",
         mesa: "Mesa",
         acompanantes: "Acompañantes",
+        asistentes: "Quiénes asisten",
       };
 
       function pintarBodas() {
@@ -2628,6 +2664,7 @@
         $("fn-cantidad").checked = Boolean(b?.funciones?.cantidad);
         $("fn-mesa").checked = Boolean(b?.funciones?.mesa);
         $("fn-acompanantes").checked = Boolean(b?.funciones?.acompanantes);
+        $("fn-asistentes").checked = Boolean(b?.funciones?.asistentes);
         $("bd-registro").checked = editando ? Boolean(b.registro_abierto) : true;
 
         slugAMano = editando;
@@ -2638,6 +2675,15 @@
         ver($("modal-boda"), true);
         $("bd-nombre").focus();
       }
+
+      // "Acompañantes" y "Quiénes asisten" guardan los nombres en el mismo
+      // lugar, contados distinto: prender una apaga la otra.
+      $("fn-acompanantes").addEventListener("change", () => {
+        if ($("fn-acompanantes").checked) $("fn-asistentes").checked = false;
+      });
+      $("fn-asistentes").addEventListener("change", () => {
+        if ($("fn-asistentes").checked) $("fn-acompanantes").checked = false;
+      });
 
       $("form-boda").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -2655,6 +2701,7 @@
             cantidad: $("fn-cantidad").checked,
             mesa: $("fn-mesa").checked,
             acompanantes: $("fn-acompanantes").checked,
+            asistentes: $("fn-asistentes").checked,
           },
         };
 
@@ -2948,7 +2995,9 @@
         ver($("th-mesa"), tiene("mesa"));
         ver($("caja-in-mesa"), tiene("mesa"));
         ver($("caja-ed-mesa"), tiene("mesa"));
-        ver($("caja-ed-acompanantes"), tiene("acompanantes"));
+        ver($("caja-ed-acompanantes"), tiene("acompanantes") && !tiene("asistentes"));
+        ver($("th-asistentes"), conf && tiene("asistentes"));
+        ver($("caja-ed-lista"), conf && tiene("asistentes"));
         ver($("ed-confirmado").parentElement, conf);
         ver($("total-confirmados").parentElement, conf);
         ver($("total-asistentes").parentElement, conf);
@@ -3205,6 +3254,7 @@
           inv.confirmado === true ? "si" : inv.confirmado === false ? "no" : "";
         $("ed-asistentes").value = String(inv.asisten ?? 0);
         $("ed-acompanantes").value = (inv.acompanantes ?? []).join(", ");
+        $("ed-lista").value = (inv.acompanantes ?? []).join("\n");
         sincronizarAsistentes();
         mostrarError("editar-error", "");
         ver($("modal-editar"), true);
@@ -3247,7 +3297,19 @@
           const respuesta = $("ed-confirmado").value;
           const confirmado = respuesta === "si" ? true : respuesta === "no" ? false : null;
           parche.confirmado = confirmado;
-          if (tiene("acompanantes")) {
+          if (tiene("asistentes")) {
+            // Lista completa: el titular NO se da por hecho, así que caben
+            // tantos nombres como personas confirmadas.
+            const nombres = $("ed-lista").value
+              .split(/[\n,]/).map((n) => n.trim()).filter(Boolean);
+            const tope =
+              confirmado !== true
+                ? 0
+                : tiene("cantidad")
+                  ? Math.min(Math.max(Number($("ed-asistentes").value) || 0, 1), pases)
+                  : pases;
+            parche.acompanantes = nombres.slice(0, tope);
+          } else if (tiene("acompanantes")) {
             // Se recortan a los que caben: el invitado principal ya cuenta,
             // así que los acompañantes son asisten - 1.
             const nombres = $("ed-acompanantes").value
@@ -3427,7 +3489,7 @@
           tdNombre.dataset.rotulo = "Invitado";
           tdNombre.className = "celda-nombre";
           tdNombre.textContent = inv.nombre;
-          if (tiene("acompanantes") && inv.acompanantes?.length) {
+          if (tiene("acompanantes") && !tiene("asistentes") && inv.acompanantes?.length) {
             const con = document.createElement("div");
             con.style.cssText = "font-size:.78rem;color:var(--texto-tenue);margin-top:.2rem";
             con.textContent = "con " + inv.acompanantes.join(", ");
@@ -3471,6 +3533,26 @@
             tdMesa.dataset.rotulo = "Mesa";
             tdMesa.textContent = inv.mesa ? String(inv.mesa) : "—";
             celdas.push(tdMesa);
+          }
+
+          // Un nombre por renglón: con varios, en una sola línea no se leían.
+          if (tiene("confirmacion") && tiene("asistentes")) {
+            const tdLista = document.createElement("td");
+            tdLista.dataset.rotulo = "Asisten";
+            const nombres = inv.confirmado === true ? inv.acompanantes ?? [] : [];
+            if (nombres.length) {
+              const ul = document.createElement("ul");
+              ul.className = "lista-asisten";
+              for (const n of nombres) {
+                const li = document.createElement("li");
+                li.textContent = n;
+                ul.append(li);
+              }
+              tdLista.append(ul);
+            } else {
+              tdLista.textContent = "—";
+            }
+            celdas.push(tdLista);
           }
 
           const tdLink = document.createElement("td");
@@ -3630,7 +3712,8 @@
 
           const conf = tiene("confirmacion");
           const conMesa = tiene("mesa");
-          const conAcomp = tiene("acompanantes");
+          const conLista = tiene("asistentes");
+          const conAcomp = tiene("acompanantes") || conLista;
           const conPases = bodaActual.funciones?.pases !== false;
 
           // ── Columnas, según lo que esa boda tenga contratado ──
@@ -3641,7 +3724,13 @@
             columnas.push({ header: "Asisten", key: "asisten", width: 10 });
           }
           if (conMesa) columnas.push({ header: "Mesa", key: "mesa", width: 8 });
-          if (conAcomp) columnas.push({ header: "Acompañantes", key: "acompanantes", width: 32 });
+          if (conAcomp) {
+            columnas.push({
+              header: conLista ? "Quiénes asisten" : "Acompañantes",
+              key: "acompanantes",
+              width: 32,
+            });
+          }
           if (conf) columnas.push({ header: "Respondió el", key: "cuando", width: 18 });
 
           hoja.columns = columnas;

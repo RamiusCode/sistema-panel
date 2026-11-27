@@ -206,9 +206,10 @@ language plpgsql volatile security definer set search_path = public
 as $$
 declare
   fila    public.invitados%rowtype;
-  permite boolean;
-  cuantos integer;
-  limpios text[];
+  permite  boolean;
+  completa boolean;
+  cuantos  integer;
+  limpios  text[];
 begin
   select i.* into fila from public.invitados i where i.codigo = codigo_buscado;
   if not found then
@@ -216,7 +217,9 @@ begin
   end if;
 
   -- Si el cliente no contrató la confirmación, la función no hace nada.
-  select coalesce((b.funciones->>'confirmacion')::boolean, false) into permite
+  select coalesce((b.funciones->>'confirmacion')::boolean, false),
+         coalesce((b.funciones->>'asistentes')::boolean, false)
+    into permite, completa
   from public.bodas b where b.id = fila.boda_id and b.activa;
 
   if not coalesce(permite, false) then
@@ -246,7 +249,13 @@ begin
 
     -- Nunca más nombres que acompañantes: el invitado principal ya está en
     -- la columna `nombre`. Si baja de 3 a 2, el sobrante se descarta.
-    limpios := limpios[1:greatest(cuantos - 1, 0)];
+    -- Con "Quiénes asisten" el titular no se da por hecho (puede mandar a
+    -- otros en su lugar): caben tantos nombres como personas confirmadas.
+    if coalesce(completa, false) then
+      limpios := limpios[1:cuantos];
+    else
+      limpios := limpios[1:greatest(cuantos - 1, 0)];
+    end if;
   end if;
 
   update public.invitados i
