@@ -412,6 +412,10 @@
 
       /* ── Formulario de alta ── */
       .form-alta { display: grid; gap: 0.85rem; }
+      .form-limite { display: grid; gap: 0.85rem; }
+      @media (min-width: 640px) {
+        .form-limite { grid-template-columns: 220px auto; justify-content: start; align-items: end; }
+      }
 
       /* ── Tabla ── */
       .tabla { width: 100%; border-collapse: collapse; }
@@ -1371,6 +1375,29 @@
             El registro de invitados está cerrado. Puedes consultar y compartir los links
             existentes, pero no agregar ni modificar.
           </p>
+
+          <!-- Fecha límite: solo si la boda la tiene activada en Ajustes.
+               Los novios la corren cuando quieren, sin pedírselo a nadie. -->
+          <section id="caja-limite-cliente" class="tarjeta oculto">
+            <div class="tarjeta-cabecera">
+              <span class="tarjeta-titulo">Fecha límite para confirmar</span>
+              <span id="limite-estado" class="marca-conf"></span>
+            </div>
+            <div class="tarjeta-cuerpo">
+              <form id="form-limite" class="form-limite">
+                <div>
+                  <label class="etiqueta" for="cl-limite">Los invitados pueden confirmar hasta el</label>
+                  <input id="cl-limite" type="date" class="campo" required />
+                </div>
+                <button type="submit" id="btn-limite" class="btn btn-neon">Guardar</button>
+              </form>
+              <p class="ayuda" style="margin-top: .6rem">
+                Ese día incluido. Después, el botón de confirmar de la invitación se
+                bloquea. Para dar más días, cambiá la fecha y guardá.
+              </p>
+              <p id="limite-error" class="aviso aviso-error oculto" style="margin-top: .85rem"></p>
+            </div>
+          </section>
 
           <!-- Alta de invitado -->
           <section id="caja-form" class="tarjeta">
@@ -3034,6 +3061,69 @@
         await cargarInvitados();
       }
 
+      // ═══ FECHA LÍMITE (la cambian los novios) ═══
+      // Hoy en AAAA-MM-DD según el reloj del aparato, para comparar como texto
+      const hoyLocal = () => {
+        const d = new Date();
+        return d.getFullYear() + "-" +
+          String(d.getMonth() + 1).padStart(2, "0") + "-" +
+          String(d.getDate()).padStart(2, "0");
+      };
+
+      function pintarLimite() {
+        const activa = tiene("confirmacion") && tiene("limite");
+        ver($("caja-limite-cliente"), activa);
+        mostrarError("limite-error", "");
+        if (!activa) return;
+
+        const fecha = bodaActual.funciones?.fecha_limite ?? "";
+        $("cl-limite").value = fecha;
+
+        const estado = $("limite-estado");
+        if (!fecha) {
+          estado.className = "marca-conf marca-pendiente";
+          estado.textContent = "Sin fecha";
+        } else if (hoyLocal() > fecha) {
+          estado.className = "marca-conf marca-no";
+          estado.textContent = "Cerrada desde el " + fechaCorta(fecha);
+        } else {
+          estado.className = "marca-conf marca-si";
+          estado.textContent = "Abierta hasta el " + fechaCorta(fecha);
+        }
+      }
+
+      $("form-limite").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (DEMO) { avisarDemo(); return; }
+        if (!bodaActual) return;
+        mostrarError("limite-error", "");
+
+        const nueva = $("cl-limite").value;
+        if (!nueva) {
+          mostrarError("limite-error", "Elegí una fecha.");
+          return;
+        }
+
+        $("btn-limite").disabled = true;
+        const { data, error } = await supabase.rpc("cambiar_fecha_limite", {
+          la_boda: bodaActual.id,
+          nueva_fecha: nueva,
+        });
+        $("btn-limite").disabled = false;
+
+        if (error) {
+          mostrarError("limite-error", traducirError(error));
+          return;
+        }
+
+        bodaActual.funciones = data ?? { ...bodaActual.funciones, fecha_limite: nueva };
+        // La lista de bodas del super también la muestra
+        const enLista = bodas.find((b) => b.id === bodaActual.id);
+        if (enLista) enLista.funciones = bodaActual.funciones;
+        pintarLimite();
+        mostrarAlerta("Fecha guardada", "Hasta el " + fechaCorta(nueva));
+      });
+
       // Muestra u oculta columnas y campos según lo que la boda tenga
       // contratado. Un solo código para todos los clientes.
       function aplicarFunciones() {
@@ -3054,6 +3144,7 @@
         ver($("caja-ed-acompanantes"), tiene("acompanantes") && !tiene("asistentes"));
         ver($("th-asistentes"), conf && tiene("asistentes"));
         ver($("caja-ed-lista"), conf && tiene("asistentes"));
+        pintarLimite();
         ver($("ed-confirmado").parentElement, conf);
         ver($("total-confirmados").parentElement, conf);
         ver($("total-asistentes").parentElement, conf);
