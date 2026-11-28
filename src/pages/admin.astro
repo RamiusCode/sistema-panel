@@ -836,6 +836,27 @@
         min-height: 0;
       }
       .modal-cuerpo { flex: 1 1 auto; }
+      .modal { position: relative; }
+      .modal-cabecera { padding-right: 3.2rem; }
+      .modal-x {
+        position: absolute;
+        top: .7rem;
+        right: .7rem;
+        z-index: 2;
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border: 1px solid var(--borde);
+        border-radius: 9px;
+        background: var(--panel-alto);
+        color: var(--texto-tenue);
+        cursor: pointer;
+        transition: color .15s, border-color .15s;
+      }
+      .modal-x:hover { color: var(--texto); border-color: var(--neon-brillo); }
+      .modal-x svg { width: 16px; height: 16px; }
+      .lista-campos { display: grid; gap: .45rem; }
       /* Dos campos chicos lado a lado; si uno está escondido, el otro ocupa
          la fila entera */
       .campo-par { display: flex; gap: 0.75rem; }
@@ -2050,10 +2071,11 @@
               <p class="ayuda">Separados por coma.</p>
             </div>
             <div id="caja-ed-lista" class="oculto">
-              <label class="etiqueta" for="ed-lista">Quiénes asisten</label>
-              <textarea id="ed-lista" class="campo" rows="2"
-                placeholder="Un nombre por renglón" autocomplete="off"></textarea>
-              <p class="ayuda">Un nombre por renglón, incluido el titular si va.</p>
+              <span class="etiqueta">Quiénes asisten</span>
+              <!-- Una casilla por persona: con una caja sola nadie se daba
+                   cuenta de que había que bajar de renglón -->
+              <div id="ed-lista-campos" class="lista-campos"></div>
+              <p id="ed-lista-ayuda" class="ayuda">Uno por persona, incluido el titular si va.</p>
             </div>
             <p class="ayuda" style="margin-top: 0">
               Para cargar a mano a quien confirma por WhatsApp. El link no cambia.
@@ -3379,13 +3401,21 @@
       $("alerta").addEventListener("click", cerrarAlerta);
 
       // ── Modales ──
+      // Una X arriba a la derecha en todas las ventanas. Tocar afuera ya NO
+      // las cierra: un toque sin querer borraba todo lo que se había escrito.
+      for (const caja of document.querySelectorAll(".modal-fondo > .modal")) {
+        const x = document.createElement("button");
+        x.type = "button";
+        x.className = "modal-x";
+        x.setAttribute("aria-label", "Cerrar");
+        x.dataset.cerrarModal = "";
+        x.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" ' +
+          'stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        caja.prepend(x);
+      }
       for (const btn of document.querySelectorAll("[data-cerrar-modal]")) {
         btn.addEventListener("click", cerrarModales);
-      }
-      for (const id of ["modal-editar", "modal-borrar", "modal-boda", "modal-asignar", "modal-borrar-boda", "modal-cliente", "modal-listo", "modal-importar", "modal-acceso"]) {
-        $(id).addEventListener("click", (e) => {
-          if (e.target === $(id)) cerrarModales();
-        });
       }
       document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") return;
@@ -3415,8 +3445,8 @@
           inv.confirmado === true ? "si" : inv.confirmado === false ? "no" : "";
         $("ed-asistentes").value = String(inv.asisten ?? 0);
         $("ed-acompanantes").value = (inv.acompanantes ?? []).join(", ");
-        $("ed-lista").value = (inv.acompanantes ?? []).join("\n");
         sincronizarAsistentes();
+        pintarCamposLista(inv.acompanantes ?? []);
         mostrarError("editar-error", "");
         ver($("modal-editar"), true);
         $("ed-nombre").focus();
@@ -3437,6 +3467,45 @@
         }
       }
       $("ed-confirmado").addEventListener("change", sincronizarAsistentes);
+
+      // ── "Quiénes asisten": una casilla por persona que va ──
+      // Cuántas: las que confirmó (con "cuántos vienen") o todos sus pases.
+      function cuantosEnLista() {
+        if ($("ed-confirmado").value !== "si") return 0;
+        const pases = Math.max(Number($("ed-pases").value) || 0, 0);
+        return tiene("cantidad")
+          ? Math.min(Math.max(Number($("ed-asistentes").value) || 0, 1), pases)
+          : pases;
+      }
+
+      // Al cambiar la cantidad se rehacen las casillas sin perder lo escrito
+      function pintarCamposLista(valores) {
+        const caja = $("ed-lista-campos");
+        const previos = valores ?? [...caja.querySelectorAll("input")].map((i) => i.value);
+        caja.innerHTML = "";
+        const n = cuantosEnLista();
+        for (let i = 0; i < n; i++) {
+          const campo = document.createElement("input");
+          campo.type = "text";
+          campo.className = "campo";
+          campo.maxLength = 80;
+          campo.autocomplete = "off";
+          campo.placeholder = "Persona " + (i + 1);
+          campo.value = previos[i] ?? "";
+          caja.append(campo);
+        }
+        $("ed-lista-ayuda").textContent = n
+          ? "Uno por persona, incluido el titular si va."
+          : "Elegí “Asiste” para cargar los nombres.";
+      }
+
+      const leerLista = () =>
+        [...$("ed-lista-campos").querySelectorAll("input")]
+          .map((i) => i.value.trim()).filter(Boolean);
+
+      $("ed-confirmado").addEventListener("change", () => pintarCamposLista());
+      $("ed-asistentes").addEventListener("input", () => pintarCamposLista());
+      $("ed-pases").addEventListener("input", () => pintarCamposLista());
 
       $("form-editar").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -3461,8 +3530,7 @@
           if (tiene("asistentes")) {
             // Lista completa: el titular NO se da por hecho, así que caben
             // tantos nombres como personas confirmadas.
-            const nombres = $("ed-lista").value
-              .split(/[\n,]/).map((n) => n.trim()).filter(Boolean);
+            const nombres = leerLista();
             const tope =
               confirmado !== true
                 ? 0
