@@ -1671,6 +1671,30 @@
                     </svg>
                   </span>
                 </label>
+
+                <!-- Pasada la fecha, la invitación bloquea el botón de
+                     confirmar. Se guarda dentro de `funciones`: no hace falta
+                     tocar la base. La fecha se puede correr cuando se quiera. -->
+                <label class="fn-card">
+                  <input type="checkbox" id="fn-limite" />
+                  <span class="fn-icono">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="3" y="5" width="18" height="16" rx="2" />
+                      <path d="M3 10h18M8 3v4M16 3v4" />
+                    </svg>
+                  </span>
+                  <span class="fn-texto"><strong>Fecha límite para confirmar</strong></span>
+                  <span class="fn-tilde">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  </span>
+                </label>
+                <div id="caja-limite" class="oculto">
+                  <label class="etiqueta" for="bd-limite">Se puede confirmar hasta el</label>
+                  <input id="bd-limite" type="date" class="campo" />
+                  <p class="ayuda">Incluido ese día. Para dar más días, cambiá la fecha y guardá.</p>
+                </div>
               </div>
 
               <div class="seccion-titulo" style="margin-top: .5rem">Permisos</div>
@@ -2494,6 +2518,14 @@
         mesa: "Mesa",
         acompanantes: "Acompañantes",
         asistentes: "Quiénes asisten",
+        limite: "Fecha límite",
+      };
+
+      // "2026-12-10" → "10/12/2026", sin pasar por Date (que corre el día
+      // según la zona horaria).
+      const fechaCorta = (iso) => {
+        const [a, m, d] = String(iso || "").split("-");
+        return a && m && d ? d + "/" + m + "/" + a : "";
       };
 
       function pintarBodas() {
@@ -2580,7 +2612,10 @@
             for (const k of activas) {
               const e = document.createElement("span");
               e.className = "etiqueta-fn";
-              e.textContent = NOMBRES_FN[k];
+              e.textContent =
+                k === "limite" && b.funciones?.fecha_limite
+                  ? "Hasta " + fechaCorta(b.funciones.fecha_limite)
+                  : NOMBRES_FN[k];
               tdFn.append(e);
             }
           }
@@ -2671,6 +2706,9 @@
         $("fn-mesa").checked = Boolean(b?.funciones?.mesa);
         $("fn-acompanantes").checked = Boolean(b?.funciones?.acompanantes);
         $("fn-asistentes").checked = Boolean(b?.funciones?.asistentes);
+        $("fn-limite").checked = Boolean(b?.funciones?.limite);
+        $("bd-limite").value = b?.funciones?.fecha_limite ?? "";
+        ver($("caja-limite"), $("fn-limite").checked);
         $("bd-registro").checked = editando ? Boolean(b.registro_abierto) : true;
 
         slugAMano = editando;
@@ -2690,6 +2728,10 @@
       $("fn-asistentes").addEventListener("change", () => {
         if ($("fn-asistentes").checked) $("fn-acompanantes").checked = false;
       });
+      $("fn-limite").addEventListener("change", () => {
+        ver($("caja-limite"), $("fn-limite").checked);
+        if ($("fn-limite").checked) $("bd-limite").focus();
+      });
 
       $("form-boda").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -2708,10 +2750,18 @@
             mesa: $("fn-mesa").checked,
             acompanantes: $("fn-acompanantes").checked,
             asistentes: $("fn-asistentes").checked,
+            limite: $("fn-limite").checked,
+            fecha_limite: $("fn-limite").checked ? $("bd-limite").value || null : null,
           },
         };
 
         if (!datos.nombre) return;
+
+        if (datos.funciones.limite && !datos.funciones.fecha_limite) {
+          mostrarError("boda-error", "Elegí hasta qué fecha se puede confirmar.");
+          $("bd-limite").focus();
+          return;
+        }
 
         const slug = $("bd-slug").value.trim().toLowerCase();
         if (!/^[a-z0-9-]+$/.test(slug)) {
